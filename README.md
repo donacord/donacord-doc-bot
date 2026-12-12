@@ -1,13 +1,13 @@
-# endcord-doc-bot
-An extension for [endcord](https://github.com/sparklost/endcord) discord TUI client, that implements LLM-powered documentation using llama-server or ollama.  
+# donacord-doc-bot
+An extension for [donacord](https://github.com/sparklost/donacord) discord TUI client, that implements LLM-powered documentation using llama-server or ollama.  
 This extension is intended **for bots only**.  
 
 ## Installing
-See [official extensions documentation](https://github.com/sparklost/endcord/blob/main/docs/extensions.md#installing-extensions) for installing instructions.
+See [official extensions documentation](https://github.com/sparklost/donacord/blob/main/docs/extensions.md#installing-extensions) for installing instructions.
 Available options:
-- Git clone into `Extensions` directory located in endcord config directory.
-- Run `endcord -i https://github.com/sparklost/endcord-doc-bot`
-- Or use endcord client-side command `install_extension sparklost/endcord-doc-bot`
+- Git clone into `Extensions` directory located in donacord config directory.
+- Run `donacord -i https://github.com/sparklost/donacord-doc-bot`
+- Or use donacord client-side command `install_extension sparklost/donacord-doc-bot`
 
 ## Usage
 - Send `!doc my query message` (or whatever you set for triggers) in configured channels, Bot will respond with top_k number of top matching documentation entries.
@@ -15,7 +15,7 @@ Available options:
 - Use `!doc-ai some question message` to get LLM rephrased answer with source link.
 
 ## Configuration
-All extension options are under `[main]` section in endcord config. This extension options are always prefixed with `ext_doc_bot_`.  
+All extension options are under `[main]` section in donacord config. This extension options are always prefixed with `ext_doc_bot_`.  
 Either ollama or llama-server is required to be running at configured address.  
 After updating the source repository run `docbot-update` client command to update local repository and regenerate RAG database.
 
@@ -41,7 +41,7 @@ After updating the source repository run `docbot-update` client command to updat
 - `ext_doc_bot_listen_guilds = []`  
     List of server IDs where to monitor messages. IDs must be strings (`"12345"`).
     Overrides `ext_notify_mention_listen_channel` if channels are from same server.
-- `ext_doc_bot_source_docs_dir = [endcord_config]/docbot`  
+- `ext_doc_bot_source_docs_dir = [donacord_config]/docbot`  
     Directory containing source documentation, or this is where repo from `ext_doc_bot_source_repo` will be saved.
 - `ext_doc_bot_source_repo = None`  
     Github repository containing source documentation that will be downloaded and saved to `ext_doc_bot_source_docs_dir`.
@@ -91,6 +91,6 @@ After updating the source repository run `docbot-update` client command to updat
 ## Disclaimer
 > [!WARNING]
 > Using third-party client is against Discord's Terms of Service and may cause your account to be banned!  
-> **Use endcord and/or this extension at your own risk!**  
+> **Use donacord and/or this extension at your own risk!**  
 > If this extension is modified, it may be used for harmful or unintended purposes.  
 > **The developer is not responsible for any misuse or for actions taken by users.**  

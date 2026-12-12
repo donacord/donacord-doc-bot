@@ -8,15 +8,15 @@ import shutil
 import threading
 import time
 
-from endcord import git, peripherals
+from donacord import git, peripherals
 
 from rag import RAGEngine
 
 EXT_NAME = "LLM Doc Bot"
-EXT_VERSION = "0.1.6"
-EXT_ENDCORD_VERSION = "1.6.0"
-EXT_DESCRIPTION = "An extension that that implements LLM-powered documentation using ollama"
-EXT_SOURCE = "https://github.com/sparklost/endcord-doc-bot"
+EXT_VERSION = "0.1.7"
+EXT_DONACORD_VERSION = "1.6.0"
+EXT_DESCRIPTION = "An extension that implements LLM-powered documentation using ollama"
+EXT_SOURCE = "https://github.com/sparklost/donacord-doc-bot"
 EXT_COMMAND_ASSIST = (("docbot_update - Update docs to latest git commit for documentation bot", "docbot_update"),)
 logger = logging.getLogger(__name__)
 
