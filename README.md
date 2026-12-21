@@ -1,13 +1,13 @@
 # donacord-doc-bot
-An extension for [donacord](https://github.com/sparklost/donacord) discord TUI client, that implements LLM-powered documentation using llama-server or ollama.  
+An extension for [donacord](https://github.com/donacord/donacord) discord TUI client, that implements LLM-powered documentation using llama-server or ollama.  
 This extension is intended **for bots only**.  
 
 ## Installing
-See [official extensions documentation](https://github.com/sparklost/donacord/blob/main/docs/extensions.md#installing-extensions) for installing instructions.
+See [official extensions documentation](https://github.com/donacord/donacord/blob/main/docs/extensions.md#installing-extensions) for installing instructions.
 Available options:
 - Git clone into `Extensions` directory located in donacord config directory.
-- Run `donacord -i https://github.com/sparklost/donacord-doc-bot`
-- Or use donacord client-side command `install_extension sparklost/donacord-doc-bot`
+- Run `donacord -i https://github.com/donacord/donacord-doc-bot`
+- Or use donacord client-side command `install_extension donacord/donacord-doc-bot`
 
 ## Usage
 - Send `!doc my query message` (or whatever you set for triggers) in configured channels, Bot will respond with top_k number of top matching documentation entries.
