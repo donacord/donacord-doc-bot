@@ -13,7 +13,7 @@ from donacord import git, peripherals
 from rag import RAGEngine
 
 EXT_NAME = "LLM Doc Bot"
-EXT_VERSION = "0.1.8"
+EXT_VERSION = "0.1.9"
 EXT_DONACORD_VERSION = "1.6.0"
 EXT_DESCRIPTION = "An extension that implements LLM-powered documentation using ollama"
 EXT_SOURCE = "https://github.com/donacord/donacord-doc-bot"
@@ -130,6 +130,7 @@ class Extension:
         self.max_typing = int(app.config.get("ext_doc_bot_max_typing", 120))
         self.limit_msg = int(app.config.get("ext_doc_bot_limit_msg_len", 1000))
         self.limit_msg = min(max(self.limit_msg, 10), MAX_MSG_SIZE)
+        self.use_character = bool(app.config.get("ext_doc_bot_character", True))
 
         self.listen_channels = app.config.get("ext_doc_bot_listen_channels", [])
         self.listen_guilds = app.config.get("ext_doc_bot_listen_guilds", [])
@@ -289,7 +290,13 @@ class Extension:
         """Worker thread that processes queries, retrieves context, and formats output"""
         while self.run:
             try:
-                guild_id, channel_id, message_id, message_content,  top_k, use_ai = self.message_send_queue.get()
+                guild_id, channel_id, message_id, message_content, top_k, use_ai, user_id = self.message_send_queue.get()
+                character = getattr(self.app, "ext_character_bot", None) if self.use_character else None
+                if character:
+                    plan = character.doc_plan(guild_id, channel_id, message_id, user_id, message_content)
+                    if not plan:
+                        continue
+                    use_ai, top_k = plan
                 use_ai = use_ai and self.model
                 self.typing_channel_id = channel_id
                 self.typing_started = int(time.time())
@@ -398,7 +405,7 @@ class Extension:
                 body += f" {data.get("username")} used {"AI" if use_ai else "DOCS"}: {raw_content.strip()}"
                 logger.debug(body)
 
-            self.message_send_queue.put((guild_id, channel_id, data["id"], content, top_k, use_ai))
+            self.message_send_queue.put((guild_id, channel_id, data["id"], content, top_k, use_ai, data["user_id"]))
 
 
     def on_execute_command(self, command_text, chat_sel, tree_sel):   # noqa

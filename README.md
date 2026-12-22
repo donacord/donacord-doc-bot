@@ -86,6 +86,8 @@ After updating the source repository run `docbot-update` client command to updat
     Top_p of LLM response.
 - `ext_doc_bot_llm_repeat_penalty = 1.0`  
     Repeat penalty of LLM response.
+- `ext_doc_bot_character = True`  
+    Enable [donacord-character-bot](https://github.com/donacord/donacord-character-bot) features integration.
 
 
 ## Disclaimer
