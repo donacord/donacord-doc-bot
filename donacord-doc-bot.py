@@ -14,7 +14,7 @@ from donacord import git, peripherals
 from rag import RAGEngine
 
 EXT_NAME = "LLM Doc Bot"
-EXT_VERSION = "0.1.10"
+EXT_VERSION = "0.2.0"
 EXT_DONACORD_VERSION = "1.6.0"
 EXT_DESCRIPTION = "An extension that implements LLM-powered documentation using ollama"
 EXT_SOURCE = "https://github.com/donacord/donacord-doc-bot"
