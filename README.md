@@ -25,7 +25,9 @@ After updating the source repository run `docbot-update` client command to updat
     Messages starting with this string will be searched in the RAG database.  
     `@me` is special token meaning this bot mention at the start of the message.
 - `ext_doc_bot_trigger_ai = "!doc-ai"`  
-    Same as above trigger, but here, retrieved entries from RAG will be put through LLM with system prompt and user query.
+    Same as above trigger, but here retrieved entries from RAG will be put through LLM with system prompt and user query.
+- `ext_doc_bot_trigger_noai = "!doc-noai"`  
+    Same as trigger_doc, except when used wth character bot extension, then it forces no ai usage.
 - `ext_doc_bot_send_typing = True`  
     Whether to send "typing..." status to current chat.
 - `ext_doc_bot_reply = False`  
@@ -46,21 +48,21 @@ After updating the source repository run `docbot-update` client command to updat
 - `ext_doc_bot_source_repo = None`  
     Github repository containing source documentation that will be downloaded and saved to `ext_doc_bot_source_docs_dir`.
     If None then `ext_doc_bot_source_docs_dir` is expected to contain source documentation.
-- `ext_doc_bot_server_host = "localhost"`  
+- `ext_doc_bot_source_repo_doc = None`  
+    Url prefix used to build source hyperlink. If `None` - repo relative path will be used.  
+   Markdown file name will be appended to this url with .md, if url ends with `#`, .md is removed.
+- `ext_doc_bot_server_host = "http://localhost:11434"`  
     Address at which OpenAI-compatible llm server is running.
-- `ext_doc_bot_server_port = 11434`  
-    Port at which OpenAI-compatible llm server is running.
-- `ext_doc_bot_embed_host = "localhost"`  
+- `ext_doc_bot_embed_host = "http://localhost:11434"`  
     Address at which OpenAI-compatible embedding server is running.  
     This is intended for llama-server, since it cant handle multiple simultaneous models.  
     If this is ollama, then same server can be used for bot embedding and main llm.
-- `ext_doc_bot_embed_port = 11434`  
-    Port at which OpenAI-compatible embedding server is running.
-- `ext_doc_bot_openrouter_token = None`  
-    OpenRouter bearer token string. This only overrides model for LLM inference, **NOT for embedding**.  
-    Embedding still has to be configured through ollama.
+- `ext_doc_bot_api_key = None`  
+    API authorization token used for sllm server host.
+- `ext_doc_bot_model = None`  
+    Model used for main LLM.
 - `ext_doc_bot_embed_model = None`  
-    Model used for embedding, also from ollama.
+    Model used for embedding.
 - `ext_doc_bot_rag_top_k = 3`  
     How many entries to retrieve from RAG. Used both in AI and non-AI modes.
 - `ext_doc_bot_skip_files = []`  
@@ -72,9 +74,6 @@ After updating the source repository run `docbot-update` client command to updat
     Skip lines starting with this strings.
 - `ext_doc_bot_skip_headers" = ["Features", "License"]`  
     Skip these entire headers.
-- `ext_doc_bot_model = None`  
-    What LLM model to use, it mus be installed in the backend.
-    Must be exact model name from `ollama list`.
 - `ext_doc_bot_system_prompt = SYSTEM_PROMPT`  
     System prompt for LLM. Default is:
     "You are a helpful documentation assistant.\n\nInstructions: Answer using ONLY the provided context."

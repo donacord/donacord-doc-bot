@@ -7,13 +7,14 @@ import re
 import shutil
 import threading
 import time
+import urllib.parse
 
 from donacord import git, peripherals
 
 from rag import RAGEngine
 
 EXT_NAME = "LLM Doc Bot"
-EXT_VERSION = "0.1.9"
+EXT_VERSION = "0.1.10"
 EXT_DONACORD_VERSION = "1.6.0"
 EXT_DESCRIPTION = "An extension that implements LLM-powered documentation using ollama"
 EXT_SOURCE = "https://github.com/donacord/donacord-doc-bot"
@@ -21,8 +22,8 @@ EXT_COMMAND_ASSIST = (("docbot_update - Update docs to latest git commit for doc
 logger = logging.getLogger(__name__)
 
 MAX_MSG_SIZE = 2000   # max by discord
-SYSTEM_PROMPT = "You are a helpful documentation assistant.\n\nInstructions: Answer using ONLY the provided context."
-
+SYSTEM_PROMPT = "You are a helpful documentation assistant.\n\nInstructions: Answer using ONLY the provided context. Do not show sources path or url."
+LLM_TIMEOUT = 60
 
 def find_relative_path(search_dir, filename):
     """Find relative path for given file in a dir"""
@@ -33,7 +34,7 @@ def find_relative_path(search_dir, filename):
     return None
 
 
-def build_doc_embed(chunks, ai_time, model, repo, search_dir):
+def build_doc_embed(chunks, ai_time, model, doc_url, search_dir):
     """Build embed for pure document retrieval results"""
     if not chunks:
         return [{
@@ -51,8 +52,11 @@ def build_doc_embed(chunks, ai_time, model, repo, search_dir):
         breadcrumb = source.lstrip("/").replace("/", " > ").replace("\\", " > ")
 
         filename = source.split(" > ")[0].lstrip("/")
-        rel_path = find_relative_path(search_dir, filename)
-        file_url = f"{repo.rstrip("/")}/blob/main/{rel_path}"
+        rel_path = find_relative_path(search_dir, filename) if search_dir else filename
+        if doc_url.endswith("#"):
+            file_url = f"{doc_url.rstrip("/")}{rel_path.strip(".md")}"
+        else:
+            file_url = f"{doc_url.rstrip("/")}/{rel_path}"
         if lines and lines[0].startswith("#"):
             heading = re.sub(r"[^a-z0-9\s-]", "", lines[0].lstrip("#").strip().lower()).replace(" ", "-")
             file_url += f"#{heading}" if heading else ""
@@ -79,15 +83,18 @@ def build_doc_embed(chunks, ai_time, model, repo, search_dir):
     }]
 
 
-def build_ai_embed(reply, chunks, ai_time, model, repo, search_dir):
+def build_ai_embed(reply, chunks, ai_time, model, doc_url, search_dir):
     """Construct a structured embed for LLM generated responses"""
     sources = set()
     for chunk in chunks:
         source = chunk.split("\n\n", 1)[0][6:].strip().rstrip("]")
         lines = chunk.split("\n\n", 1)[1].strip().split("\n", 1)
         filename = source.split(" > ")[0].lstrip("/")
-        rel_path = find_relative_path(search_dir, filename)
-        file_url = f"{repo.rstrip("/")}/blob/main/{rel_path}"
+        rel_path = find_relative_path(search_dir, filename) if search_dir else filename
+        if doc_url.endswith("#"):
+            file_url = f"{doc_url.rstrip("/")}{rel_path.strip(".md")}"
+        else:
+            file_url = f"{doc_url.rstrip("/")}/{rel_path}"
         if lines and lines[0].startswith("#"):
             heading = re.sub(r"[^a-z0-9\s-]", "", lines[0].lstrip("#").strip().lower()).replace(" ", "-")
             file_url += f"#{heading}" if heading else ""
@@ -104,8 +111,8 @@ def build_ai_embed(reply, chunks, ai_time, model, repo, search_dir):
         "color": 0xFB86C0,  # pink
         "fields": [
             {
-                "name": "Sources",
-                "value": sources_str,
+                "name": "",
+                "value": f"Sources: {sources_str}",
                 "inline": True,
             },
         ],
@@ -123,7 +130,9 @@ class Extension:
 
         self.trigger_doc = app.config.get("ext_doc_bot_trigger_doc", "!doc")
         self.trigger_ai = app.config.get("ext_doc_bot_trigger_ai", "!doc-ai")
-        self.trigger_doc_num = None
+        self.trigger_noai = app.config.get("ext_doc_bot_trigger_noai", "!doc-noai")
+        self.trigger_num = None
+        self.trigger_noai_num = None
         send_typing = bool(app.config.get("ext_doc_bot_send_typing", True))
         self.reply = bool(app.config.get("ext_doc_bot_reply", False))
         self.ping = bool(app.config.get("ext_doc_bot_reply_ping", True))
@@ -137,13 +146,13 @@ class Extension:
 
         self.docs_dir = app.config.get("ext_doc_bot_source_docs_dir", f"{os.path.expanduser(peripherals.config_path)}/docbot")
         self.source_repo = app.config.get("ext_doc_bot_source_repo", None)
+        self.source_repo_doc = app.config.get("ext_doc_bot_source_repo_doc", self.source_repo)
         self.database_path = f"{os.path.expanduser(peripherals.config_path)}/docbot/vectors.json"
+        self.docs_dir_embed = self.docs_dir if self.source_repo == self.source_repo_doc else None
 
-        self.server_host = app.config.get("ext_doc_bot_server_host", "localhost")
-        self.server_port = int(app.config.get("ext_doc_bot_server_port", 11434))
-        self.embed_host = app.config.get("ext_doc_bot_embed_host", "localhost")
-        self.embed_port = int(app.config.get("ext_doc_bot_embed_port", 11434))
-        self.openrouter_token = app.config.get("ext_doc_bot_openrouter_token", None)
+        self.host_url = urllib.parse.urlparse(app.config.get("ext_doc_bot_server_host", "http://localhost:11434"))
+        self.embed_url = urllib.parse.urlparse(app.config.get("ext_doc_bot_embed_host", "http://localhost:11434"))
+        self.api_key = app.config.get("ext_doc_bot_api_key", None)
 
         self.embed_model = app.config.get("ext_doc_bot_embed_model", None)
         self.top_k = int(app.config.get("ext_doc_bot_rag_top_k", 3))
@@ -200,15 +209,18 @@ class Extension:
                 docs_dir=self.docs_dir,
                 db_file=self.database_path,
                 embed_model=self.embed_model,
-                server_host=self.embed_host,
-                server_port=self.embed_port,
+                server_host=self.embed_url.hostname,
+                server_port=self.embed_url.port,
                 skip_files=self.skip_files,
                 list_files=self.list_files,
                 skip_prefixes=self.skip_prefix,
                 skip_headers=self.skip_headers,
             )
             self.rag.load()
-            logger.info(f"Connecting to {self.server_host}:{self.server_port}")
+            logger.info(f"Models:\n"
+                f"  Main LLM:  {self.model} @ {urllib.parse.urlunparse(self.host_url)}\n"
+                f"  Embedding: {self.embed_model} @ {urllib.parse.urlunparse(self.embed_url)}",
+            )
             threading.Thread(target=self.worker, daemon=True).start()
         else:
             self.rag.load()
@@ -220,11 +232,16 @@ class Extension:
             self.trigger_doc = self.trigger_doc[3:] + f"<@{self.app.my_id}>"
         if self.trigger_ai.startswith("@me"):
             self.trigger_ai = self.trigger_ai[3:] + f"<@{self.app.my_id}>"
+        if self.trigger_noai.startswith("@me"):
+            self.trigger_noai = self.trigger_noai[3:] + f"<@{self.app.my_id}>"
         if not self.trigger_doc.endswith(" "):
             self.trigger_doc += " "
         if not self.trigger_ai.endswith(" "):
             self.trigger_ai += " "
+        if not self.trigger_noai.endswith(" "):
+            self.trigger_noai += " "
         self.trigger_doc_num = self.trigger_doc.strip() + "-"   # also later must check if number is after
+        self.trigger_doc_noai_num = self.trigger_noai.strip() + "-"
 
 
     def typing_sender(self):
@@ -240,50 +257,45 @@ class Extension:
 
 
     def query_llm(self, user_prompt):
-        """OpenAI-compatible inference for Ollama, llama-server, and OpenRouter"""
-        payload = {
-            "model": self.model,
-            "messages": [
-                {"role": "system", "content": self.system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-            "max_tokens": self.limit_msg,
-            "temperature": self.temp,
-            "top_p": self.top_p,
-            "repetition_penalty": self.repeat_penalty,
-            "stream": False,
-        }
-        headers = {"Content-Type": "application/json"}
-        if self.openrouter_token:
-            host = "openrouter.ai"
-            port = 443
-            path = "/api/v1/chat/completions"
-            headers["Authorization"] = f"Bearer {self.openrouter_token}"
-            use_https = True
-        else:
-            host = self.server_host
-            port = self.server_port
-            path = "/v1/chat/completions"
-            use_https = False
-
+        """OpenAI-compatible chat completion on any endpoint"""
+        conn = None
         try:
-            if use_https:
-                conn = http.client.HTTPSConnection(host, port)
-            else:
-                conn = http.client.HTTPConnection(host, port)
+            https = self.host_url.scheme == "https"
+            path = (self.host_url.path or "/v1/chat/completions") + (f"?{self.host_url.query}" if self.host_url.query else "")
+            payload = {
+                "model": self.model,
+                "messages": [
+                    {"role": "system", "content": self.system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                "max_tokens": self.limit_msg,
+                "stream": False,
+            }
+            if self.top_p is not None:
+                payload["top_p"] = self.top_p
+            if self.temp is not None:
+                payload["temperature"] = self.temp
+            google = "generativelanguage.googleapis.com" in self.host_url.hostname
+            if self.repeat_penalty is not None and not google:
+                payload["repetition_penalty"] = self.repeat_penalty
+            headers = {"Content-Type": "application/json"}
+            if self.api_key:
+                headers["Authorization"] = f"Bearer {self.api_key}"
+            conn_type = http.client.HTTPSConnection if https else http.client.HTTPConnection
+            conn = conn_type(self.host_url.hostname, self.host_url.port or (443 if https else 80), timeout=LLM_TIMEOUT)
             conn.request("POST", path, body=json.dumps(payload), headers=headers)
             res = conn.getresponse()
-            res_body = res.read().decode("utf-8")
-            conn.close()
-            data = json.loads(res_body)
-            if "choices" in data and len(data["choices"]) > 0:
-                reply = data["choices"][0].get("message", {}).get("content", "")
-                return reply if reply else "Error: Received empty string."
-            logger.error(f"Unexpected response structure: {data}")
-            return "Error: Unexpected API response format."
+            body = res.read().decode("utf-8")
+            if res.status >= 400:
+                logger.error(f"LLM HTTP {res.status} ({self.host_url.hostname}): {body}")
+                return None
+            return json.loads(body)["choices"][0]["message"]["content"].strip() or None
         except Exception as e:
             logger.error(f"LLM query failed: {e}")
-            return f"Internal server error! {e}"
+            return None
+        finally:
+            if conn:
+                conn.close()
 
 
     def worker(self):
@@ -296,7 +308,8 @@ class Extension:
                     plan = character.doc_plan(guild_id, channel_id, message_id, user_id, message_content)
                     if not plan:
                         continue
-                    use_ai, top_k = plan
+                    if use_ai is None:
+                        use_ai, top_k = plan
                 use_ai = use_ai and self.model
                 self.typing_channel_id = channel_id
                 self.typing_started = int(time.time())
@@ -306,7 +319,7 @@ class Extension:
                 # build embed
                 if not use_ai:
                     ai_time = time.time() - start_time
-                    embeds = build_doc_embed(doc_chunks, ai_time, self.embed_model, self.source_repo, self.docs_dir)
+                    embeds = build_doc_embed(doc_chunks, ai_time, self.embed_model, self.source_repo_doc, self.docs_dir_embed)
                 else:
                     prompt_len = 216 + len(self.system_prompt) + len(message_content)
                     context_str = ""
@@ -322,7 +335,10 @@ class Extension:
                     )
                     reply = self.query_llm(user_prompt)
                     ai_time = time.time() - start_time
-                    embeds = build_ai_embed(reply, doc_chunks, ai_time, self.model, self.source_repo, self.docs_dir)
+                    if reply:
+                        embeds = build_ai_embed(reply, doc_chunks, ai_time, self.model, self.source_repo_doc, self.docs_dir_embed)
+                    else:
+                        embeds = build_doc_embed(doc_chunks, ai_time, self.embed_model, self.source_repo_doc, self.docs_dir_embed)
 
                 # send message to discord
                 self.typing_channel_id = None
@@ -354,7 +370,7 @@ class Extension:
         if optext != "MESSAGE_CREATE":
             return False
         content = message["content"]
-        if content.startswith(self.trigger_ai) or content.startswith(self.trigger_doc):
+        if content.startswith(self.trigger_ai) or content.startswith(self.trigger_doc) or content.startswith(self.trigger_noai):
             return True
         if content.startswith(self.trigger_doc_num) and content[len(self.trigger_doc_num)].isdigit():
             return True
@@ -373,6 +389,10 @@ class Extension:
                 use_ai = True
                 content = raw_content[len(self.trigger_ai):].strip()
                 top_k = self.top_k
+            elif raw_content.startswith(self.trigger_noai):
+                use_ai = None   # means to skip ai usge even in character bot mode
+                content = raw_content[len(self.trigger_ai):].strip()
+                top_k = self.top_k
             elif raw_content.startswith(self.trigger_doc):
                 use_ai = False
                 content = raw_content[len(self.trigger_doc):].strip()
@@ -381,6 +401,10 @@ class Extension:
                 use_ai = False
                 content = raw_content[len(self.trigger_doc_num) + 1:].strip()
                 top_k = int(raw_content[len(self.trigger_doc_num)])
+            elif raw_content.startswith(self.trigger_doc_noai_num) and raw_content[len(self.trigger_doc_noai_num)].isdigit():
+                use_ai = None
+                content = raw_content[len(self.trigger_doc_noai_num) + 1:].strip()
+                top_k = int(raw_content[len(self.trigger_doc_noai_num)])
             else:
                 return
             if not content and data["referenced_message"]:
