@@ -14,7 +14,7 @@ from donacord import git, peripherals
 from rag import RAGEngine
 
 EXT_NAME = "LLM Doc Bot"
-EXT_VERSION = "0.2.0"
+EXT_VERSION = "0.2.1"
 EXT_DONACORD_VERSION = "1.6.0"
 EXT_DESCRIPTION = "An extension that implements LLM-powered documentation using ollama"
 EXT_SOURCE = "https://github.com/donacord/donacord-doc-bot"
@@ -301,6 +301,7 @@ class Extension:
     def worker(self):
         """Worker thread that processes queries, retrieves context, and formats output"""
         while self.run:
+            character = None
             try:
                 guild_id, channel_id, message_id, message_content, top_k, use_ai, user_id = self.message_send_queue.get()
                 character = getattr(self.app, "ext_character_bot", None) if self.use_character else None
@@ -308,7 +309,7 @@ class Extension:
                     plan = character.doc_plan(guild_id, channel_id, message_id, user_id, message_content)
                     if not plan:
                         continue
-                    if use_ai is None:
+                    if use_ai is not None:   # skipped by user request
                         use_ai, top_k = plan
                 use_ai = use_ai and self.model
                 self.typing_channel_id = channel_id
@@ -364,6 +365,10 @@ class Extension:
                 self.typing_channel_id = None
                 self.typing_started = None
 
+            finally:
+                if character:
+                    character.release_busy()
+
 
     def on_message_event_is_irrelevant(self, message, optext):
         """Check if message is relevant or not"""
@@ -391,7 +396,7 @@ class Extension:
                 top_k = self.top_k
             elif raw_content.startswith(self.trigger_noai):
                 use_ai = None   # means to skip ai usge even in character bot mode
-                content = raw_content[len(self.trigger_ai):].strip()
+                content = raw_content[len(self.trigger_noai):].strip()
                 top_k = self.top_k
             elif raw_content.startswith(self.trigger_doc):
                 use_ai = False
@@ -429,6 +434,9 @@ class Extension:
                 body += f" {data.get("username")} used {"AI" if use_ai else "DOCS"}: {raw_content.strip()}"
                 logger.debug(body)
 
+            character = getattr(self.app, "ext_character_bot", None) if self.use_character else None
+            if character and not character.doc_start(guild_id, channel_id, data["id"], data["user_id"]):
+                return
             self.message_send_queue.put((guild_id, channel_id, data["id"], content, top_k, use_ai, data["user_id"]))
 
 
