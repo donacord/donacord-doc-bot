@@ -268,7 +268,7 @@ class Extension:
                     {"role": "system", "content": self.system_prompt},
                     {"role": "user", "content": user_prompt},
                 ],
-                "max_tokens": self.limit_msg,
+                "max_tokens": self.limit_msg / 4,   # approx 1 token = 4 char
                 "stream": False,
             }
             if self.top_p is not None:
