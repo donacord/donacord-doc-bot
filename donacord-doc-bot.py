@@ -217,9 +217,9 @@ class Extension:
                 skip_headers=self.skip_headers,
             )
             self.rag.load()
-            logger.info(f"Models:\n"
-                f"  Main LLM:  {self.model} @ {urllib.parse.urlunparse(self.host_url)}\n"
-                f"  Embedding: {self.embed_model} @ {urllib.parse.urlunparse(self.embed_url)}",
+            logger.info(f"LLM endpoints:\n"
+                f"  Main LLM:  {self.model} @ {self.host_url.netloc}\n"
+                f"  Embedding: {self.embed_model} @ {self.embed_url.netloc}",
             )
             threading.Thread(target=self.worker, daemon=True).start()
         else:
