@@ -85,6 +85,12 @@ After updating the source repository run `docbot-update` client command to updat
     Top_p of LLM response.
 - `ext_doc_bot_llm_repeat_penalty = 1.0`  
     Repeat penalty of LLM response.
+- `ext_doc_bot_doc_title = "Documentation Search"`  
+    Response embed title for raw documentation search.
+- `ext_doc_bot_llm_title = "AI Assistant Answer"`
+    Response embed title for LLM augamented documentation search.
+- `ext_doc_bot_show_model = True`  
+    Show which model is used in the response embed footer.
 - `ext_doc_bot_character = True`  
     Enable [donacord-character-bot](https://github.com/donacord/donacord-character-bot) features integration.
 

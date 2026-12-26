@@ -14,7 +14,7 @@ from donacord import git, peripherals
 from rag import RAGEngine
 
 EXT_NAME = "LLM Doc Bot"
-EXT_VERSION = "0.2.1"
+EXT_VERSION = "0.2.2"
 EXT_DONACORD_VERSION = "1.6.0"
 EXT_DESCRIPTION = "An extension that implements LLM-powered documentation using ollama"
 EXT_SOURCE = "https://github.com/donacord/donacord-doc-bot"
@@ -34,12 +34,12 @@ def find_relative_path(search_dir, filename):
     return None
 
 
-def build_doc_embed(chunks, ai_time, model, doc_url, search_dir):
+def build_doc_embed(chunks, ai_time, model, doc_url, search_dir, title, show_model):
     """Build embed for pure document retrieval results"""
     if not chunks:
         return [{
             "type": "rich",
-            "title": "Documentation Search",
+            "title": title,
             "description": "No relevant documentation found.",
             "color": 0xCC375F,  # red
         }]
@@ -72,18 +72,18 @@ def build_doc_embed(chunks, ai_time, model, doc_url, search_dir):
         })
 
     model = model.split("/")[-1].split(":")[0].replace("GGUF", "").strip("-")
-    return [{
+    data = {
         "type": "rich",
         "title": "Documentation Search",
         "color": 0x854675,   # purple
         "fields": fields[:25],
-        "footer": {
-            "text": f"{model} • {round(ai_time, 3)}s",
-        },
-    }]
+    }
+    if show_model:
+        data["footer"] = {"text": f"{model} • {round(ai_time, 3)}s"}
+    return [data]
 
 
-def build_ai_embed(reply, chunks, ai_time, model, doc_url, search_dir):
+def build_ai_embed(reply, chunks, ai_time, model, doc_url, search_dir, title, show_model):
     """Construct a structured embed for LLM generated responses"""
     sources = set()
     for chunk in chunks:
@@ -104,9 +104,9 @@ def build_ai_embed(reply, chunks, ai_time, model, doc_url, search_dir):
     if len(reply) > 4000:
         reply = reply[:3997] + "..."
     model = model.split("/")[-1].split(":")[0].replace("GGUF", "").strip("-")
-    return [{
+    data = {
         "type": "rich",
-        "title": "AI Assistant Answer",
+        "title": title,
         "description": reply,
         "color": 0xFB86C0,  # pink
         "fields": [
@@ -116,10 +116,10 @@ def build_ai_embed(reply, chunks, ai_time, model, doc_url, search_dir):
                 "inline": True,
             },
         ],
-        "footer": {
-            "text": f"{model} • {round(ai_time, 3)}s",
-        },
-    }]
+    }
+    if show_model:
+        data["footer"] = {"text": f"{model} • {round(ai_time, 3)}s"}
+    return [data]
 
 
 class Extension:
@@ -149,6 +149,9 @@ class Extension:
         self.source_repo_doc = app.config.get("ext_doc_bot_source_repo_doc", self.source_repo)
         self.database_path = f"{os.path.expanduser(peripherals.config_path)}/docbot/vectors.json"
         self.docs_dir_embed = self.docs_dir if self.source_repo == self.source_repo_doc else None
+        self.doc_title = app.config.get("ext_doc_bot_doc_title", "Documentation Search")
+        self.llm_title = app.config.get("ext_doc_bot_llm_title", "AI Assistant Answer")
+        self.show_model = app.config.get("ext_doc_bot_source_repo", True)
 
         self.host_url = urllib.parse.urlparse(app.config.get("ext_doc_bot_server_host", "http://localhost:11434"))
         self.embed_url = urllib.parse.urlparse(app.config.get("ext_doc_bot_embed_host", "http://localhost:11434"))
@@ -320,7 +323,7 @@ class Extension:
                 # build embed
                 if not use_ai:
                     ai_time = time.time() - start_time
-                    embeds = build_doc_embed(doc_chunks, ai_time, self.embed_model, self.source_repo_doc, self.docs_dir_embed)
+                    embeds = build_doc_embed(doc_chunks, ai_time, self.embed_model, self.source_repo_doc, self.docs_dir_embed, self.doc_title, self.show_model)
                 else:
                     prompt_len = 216 + len(self.system_prompt) + len(message_content)
                     context_str = ""
@@ -337,9 +340,9 @@ class Extension:
                     reply = self.query_llm(user_prompt)
                     ai_time = time.time() - start_time
                     if reply:
-                        embeds = build_ai_embed(reply, doc_chunks, ai_time, self.model, self.source_repo_doc, self.docs_dir_embed)
+                        embeds = build_ai_embed(reply, doc_chunks, ai_time, self.model, self.source_repo_doc, self.docs_dir_embed, self.llm_title, self.show_model)
                     else:
-                        embeds = build_doc_embed(doc_chunks, ai_time, self.embed_model, self.source_repo_doc, self.docs_dir_embed)
+                        embeds = build_doc_embed(doc_chunks, ai_time, self.embed_model, self.source_repo_doc, self.docs_dir_embed, self.doc_title, self.show_model)
 
                 # send message to discord
                 self.typing_channel_id = None
